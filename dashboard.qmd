@@ -1,0 +1,296 @@
+---
+title: "U.S. Metropolitan Area Dashboard"
+format: dashboard
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+# Overview {scrolling=true}
+
+## Row {height=350px}
+
+### Project Overview
+
+**Research Question**
+
+How do income, housing affordability, population size, and commuting patterns influence the attractiveness of U.S. metropolitan areas as places to live and work?
+
+**Purpose**
+
+Explores the economic and transportation characteristics of metropolitan areas to help users evaluate the trade-offs between earning potential, housing costs, and commuting experiences when deciding where to live and work.
+
+**Intended Audience**
+
+Individuals considering moving, job seekers, policymakers, urban planners, and researchers interested in regional economic conditions and quality of life.
+
+### Data and Findings
+
+**Data Source**
+
+American Community Survey (ACS), 2020–2024, obtained through IPUMS NHGIS.
+
+**Key Findings**
+
+- Across 393 metropolitan areas, an average of 6.38% of commuters travel at least 60 minutes to work.
+- Large metropolitan areas average 7.52% in long commutes, compared to 5.98% in small metropolitan areas.
+- Higher median rent is associated with longer commutes, while higher median household income is associated with shorter commutes.
+- Population is not statistically significant after accounting for household income and rent.
+
+## Row {height=600px}
+
+### Interactive Metropolitan Area Map
+
+<iframe src="finalproject.html" width="100%" height="550" style="border:none;"></iframe>
+
+Explore the interactive map by selecting individual metropolitan areas to compare population, household income, housing costs, transportation methods, and commute times. The map provides geographic context for the relationships examined in the Exploratory Analysis section.
+
+# Exploratory Analysis {scrolling=true}
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4
+#| include: false
+
+library(tidyverse)
+
+data <- read.csv("new_data.csv")
+
+data <- data %>%
+  mutate(
+    Long_Commute_Pct = 100 * X60_or_More_Min / Total_NonHome_Commuters,
+    Public_Transit_Pct = 100 * Public_Transportation / Total_Workers,
+    Motor_Vehicle_Pct = 100 * (Car_Truck_Van + Motorcycle) / Total_Workers,
+    Population_Group = case_when(
+      Population < 250000 ~ "Small",
+      Population < 1000000 ~ "Medium",
+      TRUE ~ "Large"
+    ),
+    Population_Group = factor(
+      Population_Group,
+      levels = c("Small", "Medium", "Large")
+    )
+  )
+```
+
+## Row
+
+### Distribution of Long Commutes
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4
+
+
+ggplot(data, aes(x = Long_Commute_Pct)) +
+  geom_histogram(
+    binwidth = 1,
+    fill = "#507596",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Long Commutes",
+    subtitle = "Across metropolitan areas",
+    x = "Commuters traveling 60+ minutes (%)",
+    y = "Number of metropolitan areas",
+    caption = "Source: NHGIS | ACS 2020–2024"
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+
+Across 393 metropolitan areas, an average of 6.38% of commuters travel at least 60 minutes to work. The distribution is right-skewed, with a median of 5.56% and values ranging from 2.60% to 20.14%. These differences highlight substantial variation in commuting experiences across metropolitan areas, potentially reflecting differences in housing accessibility, employment locations, and transportation infrastructure.
+
+## Row
+
+### Commuting Patterns
+
+## Row
+
+### Long Commutes by Population Size
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4
+
+
+data %>%
+  group_by(Population_Group) %>%
+  summarise(
+    Average = mean(Long_Commute_Pct, na.rm = TRUE)
+  ) %>%
+  ggplot(aes(x = Population_Group, y = Average)) +
+  geom_col(fill = "#507596", width = 0.6) +
+  geom_text(
+    aes(label = paste0(round(Average, 1), "%")),
+    vjust = -0.5,
+    size = 5
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Long Commutes by Population Size",
+    x = "Metropolitan Population Group",
+    y = "Average share of long commutes (%)",
+    caption = "Source: NHGIS | ACS 2020–2024"
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+The average share of long commutes increases with metropolitan population size. Small metropolitan areas average 5.98%, compared to 6.48% for medium-sized areas and 7.52% for large areas. Large metropolitan areas have a long commute share approximately 1.54 percentage points higher than small metropolitan areas. However, these differences do not account for other economic characteristics, which are examined in the regression analysis.
+
+## Row
+
+### Factors Associated with Long Commutes
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4
+
+
+model <- lm(
+  Long_Commute_Pct ~ log10(Population) +
+    I(Median_Income / 10000) +
+    I(Median_Rent / 100),
+  data = data
+)
+
+results <- broom::tidy(model, conf.int = TRUE) %>%
+  filter(term != "(Intercept)") %>%
+  mutate(
+    Variable = c(
+      "Population (log scale)",
+      "Household Income (+$10,000)",
+      "Monthly Rent (+$100)"
+    )
+  )
+
+ggplot(results, aes(x = estimate, y = Variable)) +
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed",
+    color = "gray50"
+  ) +
+  geom_errorbar(
+    aes(xmin = conf.low, xmax = conf.high),
+    orientation = "y",
+    width = 0.15,
+    color = "#507596"
+  ) +
+  geom_point(size = 4, color = "#507596") +
+  labs(
+    title = "Factors Associated with Long Commutes",
+    subtitle = "Multiple linear regression with 95% confidence intervals",
+    x = "Estimated percentage-point change",
+    y = NULL,
+    caption = "Source: NHGIS | ACS 2020–2024"
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+Holding the other variables constant, a $100 increase in median monthly rent is associated with a 0.51 percentage-point increase in the share of long commutes, while a 10,000 increase in median household income is associated with a 0.48 percentage-point decrease. Although larger metropolitan areas have longer commutes on average, population is not statistically significant after accounting for income and rent. The model explains approximately 17.5% of the variation in long commute shares, suggesting that other factors also influence commuting patterns. These results represent associations rather than causal relationships.
+
+# Data and Methods {scrolling=true}
+
+## Row {height=400px}
+
+### Data Source and Coverage
+
+**Dataset:** American Community Survey (ACS), 2020–2024 Five-Year Estimates.
+
+**Original Source:** U.S. Census Bureau.
+
+**Data Provider:** IPUMS National Historical Geographic Information System (NHGIS), University of Minnesota.
+
+**Website:** [IPUMS NHGIS](https://www.nhgis.org/)
+
+**Date Accessed:** December 2026
+
+**Geographic Coverage:** United States and Puerto Rico.
+
+**Population Represented:** Metropolitan area residents, households, and workers.
+
+**Unit of Observation:** Metropolitan statistical area.
+
+**Sample Size:** 393 metropolitan areas, including
+387 in the United States and 6 in Puerto Rico.
+
+## Row {height=450px}
+
+### Variable Definitions
+
+| Variable | Definition |
+|---|---|
+| Population | Total metropolitan area population |
+| Median Income | Median annual household income |
+| Median Rent | Median monthly rent |
+| Median Home Value | Median value of owner-occupied housing |
+| Total Workers | Total workers represented in the commuting data |
+| Long Commute Share | Percentage of non-home commuters traveling at least 60 minutes |
+| Public Transportation Share | Percentage of workers using public transportation |
+| Motor Vehicle Share | Percentage of workers commuting by car, truck, van, or motorcycle |
+
+Metropolitan areas were divided into three population groups:
+
+- Small: Under 250,000 residents.
+- Medium: 250,000 to under 1 million residents.
+- Large: 1 million residents or more.
+
+## Row {height=350px}
+
+### Data Cleaning and Processing
+
+The original NHGIS dataset contained 935 geographic observations and 115 columns. The cleaned dataset contains 393 metropolitan areas and 33 variables.
+
+Relevant economic, demographic, and transportation variables were selected and renamed to improve readability. Transportation methods and commute-time categories were organized for analysis and visualization.
+
+Transportation shares were calculated using total workers as the denominator. Commute-time percentages were calculated using workers who commute outside their homes.
+
+The cleaned dataset contains no missing values. All metropolitan areas in the cleaned dataset were retained for the statistical analysis.
+
+## Row {height=400px}
+
+### Statistical Methodology
+
+Three analytical approaches were used to examine commuting patterns:
+
+- Descriptive analysis: A histogram illustrates the distribution of long commutes across metropolitan areas.
+- Group comparison: Average long commute percentages are compared across three metropolitan population groups.
+- Multiple linear regression: Population, median household income, and median monthly rent are examined simultaneously to estimate their associations with long commutes.
+
+Population was log-transformed to account for substantial differences in metropolitan population size. Income was measured in $10,000 increments and rent in $100 increments to make regression coefficients easier to interpret.
+
+Regression results are presented graphically using estimated coefficients and 95% confidence intervals.
+
+The regression model includes all 393 metropolitan
+areas and explains approximately 17.5% of the
+variation in long commute shares. Statistical
+significance is evaluated at the 5% level using
+conventional 95% confidence intervals.
+
+Each metropolitan area receives equal weight in the statistical analysis.
+
+## Row {height=350px}
+
+### Limitations
+
+The analysis uses aggregated metropolitan area data rather than individual-level observations. Relationships observed across metropolitan areas may not reflect individual commuting decisions.
+
+The ACS data represent five-year estimates and are subject to sampling uncertainty. Factors such as traffic congestion, urban density, employment locations, and transportation infrastructure are not directly included in the regression model.
+
+The results identify statistical associations rather than causal relationships.
+
+### Software and Tools
+
+- R and RStudio: Data processing and statistical analysis.
+- Quarto: Interactive dashboard development.
+- tidyverse and ggplot2: Data manipulation and visualization.
+- broom: Regression result processing.
+- Leaflet: Interactive geographic visualization.
+- GitHub: Group collaboration and version control.
+- ChatGPT: Coding assistance, troubleshooting, interpretation, and documentation drafting.
+
+
+Data sources, methodology, and limitations will be added here.
