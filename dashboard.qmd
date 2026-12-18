@@ -1,12 +1,13 @@
 ---
 title: "U.S. Metropolitan Area Dashboard"
-format: dashboard
+format:
+  dashboard:
+    embed-resources: true
 execute:
   echo: false
   warning: false
   message: false
 ---
-
 # Overview {scrolling=true}
 
 ## Row {height=350px}
